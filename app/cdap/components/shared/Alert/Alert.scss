@@ -56,6 +56,18 @@ $close-btn-size: 13px;
       .message {
         max-width: calc(100% - #{$close-btn-size});
         padding-right: 5px;
+
+        &.with-link {
+          max-height: 40vh;
+          overflow-y: auto;
+          word-break: break-word;
+        }
+
+        a {
+          // The default link colour is hard to read on the alert's background.
+          color: inherit;
+          text-decoration: underline;
+        }
       }
       .icon-close {
         cursor: pointer;

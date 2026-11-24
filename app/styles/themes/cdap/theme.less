@@ -70,6 +70,16 @@ body.theme-cdap {
         outline: 0;
       }
     }
+    // A message with a link wraps, so that the single-line alert doesn't cut the link off.
+    .alert-text-with-link {
+      white-space: normal;
+      word-break: break-word;
+      a {
+        // The default link colour is hard to read on the alert's background.
+        color: inherit;
+        text-decoration: underline;
+      }
+    }
   }
 
   // Apply the mixin to the alerts

@@ -337,6 +337,13 @@ features:
       message1: "Create a new namespace "
       message2: "(Note: You will require ADMIN privileges for creating a namespace)"
     mainMessage: " You are not authorized to access any existing namespace"
+    rbacCallToAction1: Contact your administrator to grant you a Cloud Data Fusion role (Viewer, Developer, Operator, Editor, or Admin) on this instance or on a namespace.
+    rbacDocsMessage:
+      prefix: "For details, see "
+      rolesAndPermissionsLabel: RBAC roles and permissions
+      suffix: "."
+    rbacMainMessage: " You don't have permission to access this Cloud Data Fusion instance"
+    rbacRequestAccess: Contact your administrator to request access.
   Cloud:
     Profiles:
       common:

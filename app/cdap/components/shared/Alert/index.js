@@ -20,6 +20,8 @@ import IconSVG from 'components/shared/IconSVG';
 import { Modal } from 'reactstrap';
 import PropTypes from 'prop-types';
 import { ALERT_STATUS } from 'services/AlertStatus';
+import { renderTextWithLinks } from 'services/linkify';
+import classnames from 'classnames';
 
 require('./Alert.scss');
 const CLOSE_TIMEOUT = 3000;
@@ -106,9 +108,15 @@ export default class Alert extends Component {
         message = JSON.stringify(message);
       }
 
+      const messageWithLinks = renderTextWithLinks(message);
+      // A truncated message would cut off a link at its end, so a message with a link wraps.
+      const hasLink = messageWithLinks !== message;
       msgElem = (
-        <span className="message truncate" title={this.state.message}>
-          {message}
+        <span
+          className={classnames('message', { truncate: !hasLink, 'with-link': hasLink })}
+          title={this.state.message}
+        >
+          {messageWithLinks}
         </span>
       );
     }

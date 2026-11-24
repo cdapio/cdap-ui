@@ -28,9 +28,27 @@
     padding-bottom: 5px;
   }
 
+  // Sized by its widest child, each centered, so the open-source page looks as it always has.
+  .auth-error-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-width: 90%;
+  }
+
   .cta-section {
     margin-left: 40px;
     line-height: 1.8;
+
+    // The Cloud Data Fusion guidance is longer than its heading. Taking no width of its own and
+    // then stretching to the heading keeps the list under the heading and wraps it there.
+    &.fit-heading {
+      box-sizing: border-box;
+      width: 0;
+      min-width: 100%;
+      margin-left: 0;
+      padding-left: 40px;
+    }
   }
 
   .link {

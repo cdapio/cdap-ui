@@ -32,6 +32,6 @@
   <span ng-if="!title && templateScope.currentIndex == $index"
         class="message-content"
         ng-repeat="message in templateScope.content"
-        ng-bind="message">
+        ng-bind-html="message">
   </span>
 </div>
