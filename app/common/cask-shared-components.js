@@ -140,6 +140,7 @@ var PreviewLogs = require('../cdap/components/PreviewLogs').default;
 var SchemaEditor = require('../cdap/components/AbstractWidget/SchemaEditor').SchemaEditor;
 var PluginSchemaEditor = require('../cdap/components/PluginSchemaEditor').PluginSchemaEditor;
 var ALERT_STATUS = require('../cdap/services/AlertStatus').ALERT_STATUS;
+var linkifyToHtml = require('../cdap/services/linkify').linkifyToHtml;
 var Comment = require('../cdap/components/AbstractWidget/Comment').default;
 var PipelineCommentsActionBtn = require('../cdap/components/PipelineCanvasActions/PipelineCommentsActionBtn')
   .default;
@@ -259,6 +260,7 @@ export {
   SchemaEditor,
   PluginSchemaEditor,
   ALERT_STATUS,
+  linkifyToHtml,
   Comment,
   PipelineCommentsActionBtn,
   Connections,
