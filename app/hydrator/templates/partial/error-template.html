@@ -31,7 +31,14 @@
   </span>
   <span ng-if="!title && templateScope.currentIndex == $index"
         class="message-content"
-        ng-repeat="message in templateScope.content"
-        ng-bind="message">
+        ng-repeat="message in templateScope.content">
+    <span ng-if="!templateScope.authzContent[$index]" ng-bind="message"></span>
+    <span ng-if="templateScope.authzContent[$index]"
+          ng-init="authz = templateScope.authzContent[$index]">
+      {{ authz.message }} {{ authz.requestAccess }}
+      <span ng-if="authz.docsUrl">{{ authz.docsPrefix }}<a
+          ng-href="{{ authz.docsUrl }}" target="_blank" rel="noopener noreferrer"
+        >{{ authz.docsLinkLabel }}</a>{{ authz.docsSuffix }}</span>
+    </span>
   </span>
 </div>
