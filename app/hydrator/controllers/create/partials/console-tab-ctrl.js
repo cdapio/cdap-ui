@@ -80,6 +80,12 @@ class HydratorPlusPlusConsoleTabService {
         templateUrl: '/assets/features/hydrator/templates/partial/error-template.html',
         templateScope: {
           content: errorMessage,
+          // Cloud Data Fusion version of permission errors (null for all other messages)
+          authzContent: errorMessage.map((message) =>
+            typeof window.CaskCommon.getCloudDataFusionAuthzMessage === 'function'
+              ? window.CaskCommon.getCloudDataFusionAuthzMessage(message)
+              : null
+          ),
           currentIndex: 0,
           moveToNextIndex : function() {
             if(errorMessage.length > this.currentIndex) {
