@@ -88,9 +88,14 @@ export const stripAuthHeadersInProxyMode = (cdapConfig, res) => {
     res.headers &&
     typeof res.headers === 'object'
   ) {
-    delete res.headers.Authorization;
-    delete res.headers.authorization;
-    delete res.headers[cdapConfig['security.authentication.proxy.user.identity.header']];
+    const userIdHeader = cdapConfig['security.authentication.proxy.user.identity.header'];
+    const lowerUserIdHeader = typeof userIdHeader === 'string' ? userIdHeader.toLowerCase() : null;
+    Object.keys(res.headers).forEach((key) => {
+      const lowerKey = key.toLowerCase();
+      if (lowerKey === 'authorization' || (lowerUserIdHeader && lowerKey === lowerUserIdHeader)) {
+        delete res.headers[key];
+      }
+    });
   }
   return res;
 };
@@ -430,6 +435,9 @@ function makeApp(authAddress, cdapConfig, uiSettings) {
         ),
       },
       function (err, marketResponse) {
+        if (res.headersSent) {
+          return;
+        }
         if (err) {
           log.error(
             '[ERROR] Market request to url: ' +
@@ -446,7 +454,9 @@ function makeApp(authAddress, cdapConfig, uiSettings) {
       log.error(
         '[ERROR] Market request had error: (url: ' + validatedSourceLink + ') ' + err.message
       );
-      res.status(502).send('Error requesting market.');
+      if (!res.headersSent) {
+        res.status(502).send('Error requesting market.');
+      }
     });
   });
 

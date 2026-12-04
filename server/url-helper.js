@@ -292,14 +292,18 @@ export function deconstructUrl(cdapConfig, url, origin = REQUEST_ORIGIN_ROUTER) 
     return url;
   }
   const baseUrl = getRouterHost(cdapConfig);
+  let relativePath = '';
   if (url.startsWith(baseUrl)) {
-    return `/${url.replace(baseUrl, '')}`;
+    relativePath = url.replace(baseUrl, '');
+  } else {
+    const routerOrigin = getRouterOrigin(cdapConfig);
+    if (routerOrigin && url.startsWith(routerOrigin)) {
+      relativePath = url.slice(routerOrigin.length);
+    } else {
+      relativePath = url.replace(baseUrl, '');
+    }
   }
-  const routerOrigin = getRouterOrigin(cdapConfig);
-  if (routerOrigin && url.startsWith(routerOrigin)) {
-    return `/${url.slice(routerOrigin.length)}`;
-  }
-  return `/${url.replace(baseUrl, '')}`;
+  return relativePath.startsWith('/') ? relativePath : `/${relativePath}`;
 }
 
 // The following are valid backendPath patterns for logs

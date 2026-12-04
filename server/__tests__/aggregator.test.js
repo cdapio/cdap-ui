@@ -21,6 +21,7 @@ import EventEmitter from 'events';
 import http from 'http';
 import request from 'request';
 import Aggregator, { buildOutboundRequestOptions } from 'server/aggregator';
+import { stripAuthHeadersInProxyMode } from 'server/express';
 import { REQUEST_ORIGIN_ROUTER, REQUEST_ORIGIN_MARKET } from 'server/url-helper';
 import * as sessionToken from 'server/token';
 
@@ -436,6 +437,27 @@ describe('server/aggregator security hardening', () => {
         await routerServer.close();
         await metadataServer.close();
       }
+    });
+
+    it('strips auth and proxy identity headers case-insensitively in PROXY mode', () => {
+      const mixedCaseConfig = Object.assign({}, baseConfig, {
+        'security.authentication.proxy.user.identity.header': 'X-Inverting-Proxy-User-Id',
+      });
+      const res = {
+        headers: {
+          Authorization: 'Bearer upper',
+          authorization: 'Bearer lower',
+          AUTHORIZATION: 'Bearer caps',
+          'x-inverting-proxy-user-id': 'alice@example.com',
+          'X-Inverting-Proxy-User-Id': 'alice@example.com',
+          'content-type': 'application/json',
+        },
+      };
+      const stripped = stripAuthHeadersInProxyMode(mixedCaseConfig, res);
+      expect(stripped.headers).toEqual({ 'content-type': 'application/json' });
+      expect(stripAuthHeadersInProxyMode(mixedCaseConfig, { headers: null })).toEqual({
+        headers: null,
+      });
     });
   });
 });

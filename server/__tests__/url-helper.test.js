@@ -229,7 +229,7 @@ describe('server/url-helper', () => {
           'http://cdap-router.internal:11015/v3/version',
           REQUEST_ORIGIN_ROUTER
         )
-      ).toBe('//v3/version');
+      ).toBe('/v3/version');
 
       const defaultHttpsPortConfig = Object.assign({}, baseConfig, {
         'ssl.external.enabled': 'true',
@@ -241,7 +241,7 @@ describe('server/url-helper', () => {
           'https://cdap-router.internal/v3/version',
           REQUEST_ORIGIN_ROUTER
         )
-      ).toBe('//v3/version');
+      ).toBe('/v3/version');
     });
   });
 });
