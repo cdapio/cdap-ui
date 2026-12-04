@@ -24,12 +24,17 @@ import ee from 'event-emitter';
 import globalEvents from 'services/global-events';
 import T from 'i18n-react';
 import If from 'components/shared/If';
+import { isCloudDataFusion as isCloudDataFusionTheme } from 'services/ThemeHelper';
+import { getCdapConfig } from 'services/helpers';
 
 const cookie = new Cookies();
+const PREFIX = 'features.AuthorizationMessage';
 
-export default function AuthorizationErrorMessage({
-  message = T.translate('features.AuthorizationMessage.mainMessage'),
-}) {
+export default function AuthorizationErrorMessage({ message }) {
+  const isCloudDataFusion = isCloudDataFusionTheme();
+  const docsUrl = getCdapConfig('authorizationDocumentationUrl', null);
+  const heading =
+    message || T.translate(`${PREFIX}.${isCloudDataFusion ? 'cdfMainMessage' : 'mainMessage'}`);
   let eventEmitter = ee(ee);
   const logout = () => {
     cookie.remove('show-splash-screen-for-session', { path: '/' });
@@ -40,34 +45,49 @@ export default function AuthorizationErrorMessage({
   };
   let username = NamespaceStore.getState().username;
   return (
-    <div className="auth-error-message">
+    <div className={isCloudDataFusion ? 'auth-error-message fit-heading' : 'auth-error-message'}>
       <h3>
         <span className="fa fa-exclamation-triangle" />
-        <span>{message}</span>
+        <span>{heading}</span>
       </h3>
       <div className="cta-section">
-        <ul>
-          <li>
-            <span>{T.translate('features.AuthorizationMessage.callToAction1')}</span>
-          </li>
-          <li>
-            <If condition={username}>
-              <span>
-                {T.translate('features.AuthorizationMessage.callToAction2.message1', { username })}
-              </span>
+        {isCloudDataFusion ? (
+          <ul>
+            <li>
+              <span>{T.translate(`${PREFIX}.cdfCallToAction1`)}</span>
+            </li>
+            <If condition={docsUrl}>
+              <li>
+                <span>{T.translate(`${PREFIX}.cdfCallToAction2.prefix`)}</span>
+                <a className="link" href={docsUrl} target="_blank" rel="noopener noreferrer">
+                  {T.translate(`${PREFIX}.cdfCallToAction2.linkLabel`)}
+                </a>
+                <span>{T.translate(`${PREFIX}.cdfCallToAction2.suffix`)}</span>
+              </li>
             </If>
-            <span className="link" onClick={logout}>
-              {T.translate('features.AuthorizationMessage.callToAction2.loginLabel')}
-            </span>
-            <span>{T.translate('features.AuthorizationMessage.callToAction2.message2')}</span>
-          </li>
-          <li>
-            <span className="link" onClick={openNamespaceCreateWizard}>
-              {T.translate('features.AuthorizationMessage.callToAction3.message1')}
-            </span>
-            <span>{T.translate('features.AuthorizationMessage.callToAction3.message2')}</span>
-          </li>
-        </ul>
+          </ul>
+        ) : (
+          <ul>
+            <li>
+              <span>{T.translate(`${PREFIX}.callToAction1`)}</span>
+            </li>
+            <li>
+              <If condition={username}>
+                <span>{T.translate(`${PREFIX}.callToAction2.message1`, { username })}</span>
+              </If>
+              <span className="link" onClick={logout}>
+                {T.translate(`${PREFIX}.callToAction2.loginLabel`)}
+              </span>
+              <span>{T.translate(`${PREFIX}.callToAction2.message2`)}</span>
+            </li>
+            <li>
+              <span className="link" onClick={openNamespaceCreateWizard}>
+                {T.translate(`${PREFIX}.callToAction3.message1`)}
+              </span>
+              <span>{T.translate(`${PREFIX}.callToAction3.message2`)}</span>
+            </li>
+          </ul>
+        )}
       </div>
     </div>
   );
