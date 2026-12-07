@@ -336,6 +336,13 @@ features:
     callToAction3:
       message1: "Create a new namespace "
       message2: "(Note: You will require ADMIN privileges for creating a namespace)"
+    cdfCallToAction1: Contact your administrator to grant you a Cloud Data Fusion role (Viewer, Developer, Operator, Editor, or Admin) on this instance or on a namespace.
+    cdfCallToAction2:
+      linkLabel: RBAC roles and permissions
+      prefix: "For details, see "
+      suffix: "."
+    cdfMainMessage: " You don't have permission to access this Cloud Data Fusion instance"
+    cdfRequestAccess: Contact your administrator to request access.
     mainMessage: " You are not authorized to access any existing namespace"
   Cloud:
     Profiles:

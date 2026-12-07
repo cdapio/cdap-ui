@@ -560,3 +560,7 @@ function parse1Point0Spec(themeJSON: IOnePoint0SpecJSON): IThemeObj {
 }
 
 export const Theme = getTheme();
+
+// Cloud Data Fusion themes set product-name to "Cloud Data Fusion" or "Data Fusion".
+export const isCloudDataFusion = (): boolean =>
+  typeof Theme.productName === 'string' && Theme.productName.includes('Data Fusion');

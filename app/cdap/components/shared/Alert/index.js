@@ -20,9 +20,31 @@ import IconSVG from 'components/shared/IconSVG';
 import { Modal } from 'reactstrap';
 import PropTypes from 'prop-types';
 import { ALERT_STATUS } from 'services/AlertStatus';
+import { getCloudDataFusionAuthzMessage } from 'components/AuthorizationErrorMessage/utils';
 
 require('./Alert.scss');
 const CLOSE_TIMEOUT = 3000;
+
+function renderCloudDataFusionAuthzMessage(message) {
+  const authz = getCloudDataFusionAuthzMessage(message);
+  if (!authz) {
+    return null;
+  }
+  return (
+    <React.Fragment>
+      {`${authz.message} ${authz.requestAccess}`}
+      {authz.docsUrl && (
+        <React.Fragment>
+          {` ${authz.docsPrefix}`}
+          <a href={authz.docsUrl} target="_blank" rel="noopener noreferrer">
+            {authz.docsLinkLabel}
+          </a>
+          {authz.docsSuffix}
+        </React.Fragment>
+      )}
+    </React.Fragment>
+  );
+}
 
 export default class Alert extends Component {
   state = {
@@ -108,7 +130,7 @@ export default class Alert extends Component {
 
       msgElem = (
         <span className="message truncate" title={this.state.message}>
-          {message}
+          {renderCloudDataFusionAuthzMessage(message) || message}
         </span>
       );
     }
