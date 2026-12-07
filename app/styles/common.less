@@ -85,6 +85,15 @@ body {
   right: 0;
   .message-content {
     color: white;
+
+    a {
+      color: inherit;
+      text-decoration: underline;
+      &:focus {
+        outline: 1px solid currentColor;
+        outline-offset: 1px;
+      }
+    }
   }
 }
 

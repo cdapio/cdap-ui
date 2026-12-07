@@ -130,6 +130,8 @@ var Clipboard = require('../cdap/services/Clipboard');
 var Page404 = require('../cdap/components/404').default;
 var Page500 = require('../cdap/components/500').default;
 var Page403 = require('../cdap/components/AuthorizationErrorMessage').default;
+var getCloudDataFusionAuthzMessage = require('../cdap/components/AuthorizationErrorMessage/utils')
+  .getCloudDataFusionAuthzMessage;
 var WindowManager = require('../cdap/services/WindowManager').default;
 var { WINDOW_ON_FOCUS, WINDOW_ON_BLUR } = require('../cdap/services/WindowManager');
 var PREVIEW_STATUS = require('../cdap/services/PreviewStatus').PREVIEW_STATUS;
@@ -247,6 +249,7 @@ export {
   Page404,
   Page500,
   Page403,
+  getCloudDataFusionAuthzMessage,
   WindowManager,
   validateNamespace,
   WINDOW_ON_FOCUS,
