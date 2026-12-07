@@ -89,6 +89,9 @@ describe('server/url-helper', () => {
         null,
         undefined,
         123,
+        NaN,
+        Infinity,
+        -Infinity,
         ['https://hub.cdap.io/dev/v2/packages.json'],
       ];
 
@@ -137,6 +140,9 @@ describe('server/url-helper', () => {
         '',
         null,
         undefined,
+        NaN,
+        Infinity,
+        -Infinity,
         { url: '/v3/version' },
       ];
 
