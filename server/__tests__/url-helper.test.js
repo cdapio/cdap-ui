@@ -53,9 +53,11 @@ describe('server/url-helper', () => {
       expect(
         normalizeMarketUrl(
           baseConfig,
-          'https://storage.googleapis.com/cdap-market-v2/packages/my%20pkg/1.0/spec.json'
+          'https://storage.googleapis.com/cdap-market-v2/packages/my%20pkg/1.0/spec.json?alt=media'
         )
-      ).toBe('https://storage.googleapis.com/cdap-market-v2/packages/my%20pkg/1.0/spec.json');
+      ).toBe(
+        'https://storage.googleapis.com/cdap-market-v2/packages/my%20pkg/1.0/spec.json?alt=media'
+      );
     });
 
     it('supports root-path market URLs', () => {
@@ -108,6 +110,9 @@ describe('server/url-helper', () => {
       expect(normalizeRouterUrl(baseConfig, 'v3/namespaces/default/apps?scope=SYSTEM')).toBe(
         'http://cdap-router.internal:11015/v3/namespaces/default/apps?scope=SYSTEM'
       );
+      expect(
+        normalizeRouterUrl(baseConfig, '/v3/namespaces/default/profiles/system:dataproc')
+      ).toBe('http://cdap-router.internal:11015/v3/namespaces/default/profiles/system:dataproc');
     });
 
     it('uses HTTPS and ssl port when ssl.external.enabled is true', () => {
@@ -119,11 +124,14 @@ describe('server/url-helper', () => {
       );
     });
 
-    it('rejects explicit schemes, control characters, backslashes, and non-strings', () => {
+    it('rejects explicit schemes, traversal segments, control characters, backslashes, and non-strings', () => {
       const invalidPaths = [
         'http://169.254.169.254/computeMetadata/v1/',
         'https://evil.example.com/v3/version',
         'file:///etc/passwd',
+        '/v3/namespaces/default/../../system/apps',
+        '/v3/namespaces/default/%2e%2e/system/apps',
+        '/v3/namespaces/default/..%2fsystem/apps',
         '/v3/version\\evil',
         '/v3/version\r\nX-Test: 1',
         '',

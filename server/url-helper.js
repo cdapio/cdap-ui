@@ -42,18 +42,20 @@ function hasDisallowedUrlChars(value) {
   return false;
 }
 
-function hasUnsafePathSegments(pathname) {
+function buildSanitizedPathname(pathname) {
   const segments = pathname.split('/');
+  const sanitizedSegments = [];
   for (let i = 0; i < segments.length; i++) {
     const segment = segments[i];
     if (!segment) {
+      sanitizedSegments.push('');
       continue;
     }
     let decoded;
     try {
       decoded = decodeURIComponent(segment);
     } catch (e) {
-      return true;
+      return null;
     }
     if (
       decoded === '.' ||
@@ -62,10 +64,29 @@ function hasUnsafePathSegments(pathname) {
       decoded.indexOf('\\') !== -1 ||
       hasDisallowedUrlChars(decoded)
     ) {
-      return true;
+      return null;
     }
+    sanitizedSegments.push(encodeURIComponent(decoded).replace(/%3A/gi, ':'));
   }
-  return false;
+  const rebuilt = sanitizedSegments.join('/');
+  return rebuilt.startsWith('/') ? rebuilt : `/${rebuilt}`;
+}
+
+function buildSanitizedQuery(searchParams) {
+  const encodedParams = [];
+  searchParams.forEach((value, key) => {
+    encodedParams.push(`${encodeURIComponent(key)}=${encodeURIComponent(value)}`);
+  });
+  return encodedParams.join('&');
+}
+
+function buildSanitizedUrlFromParts(trustedOrigin, safePathname, parsedTarget) {
+  const baseUrl = `${trustedOrigin}${safePathname}`;
+  if (!parsedTarget.search) {
+    return baseUrl;
+  }
+  const safeQuery = buildSanitizedQuery(parsedTarget.searchParams);
+  return safeQuery ? `${baseUrl}?${safeQuery}` : baseUrl;
 }
 
 function getRouterHost(cdapConfig) {
@@ -151,9 +172,13 @@ export function normalizeMarketUrl(cdapConfig, targetUrl) {
   if (
     (parsedTarget.protocol !== 'http:' && parsedTarget.protocol !== 'https:') ||
     parsedTarget.username ||
-    parsedTarget.password ||
-    hasUnsafePathSegments(parsedTarget.pathname)
+    parsedTarget.password
   ) {
+    return null;
+  }
+
+  const safePathname = buildSanitizedPathname(parsedTarget.pathname);
+  if (!safePathname) {
     return null;
   }
 
@@ -175,10 +200,10 @@ export function normalizeMarketUrl(cdapConfig, targetUrl) {
     const normalizedMarketPath = parsedMarket.pathname.replace(/\/+$/, '');
     if (
       normalizedMarketPath === '' ||
-      parsedTarget.pathname === normalizedMarketPath ||
-      parsedTarget.pathname.startsWith(`${normalizedMarketPath}/`)
+      safePathname === normalizedMarketPath ||
+      safePathname.startsWith(`${normalizedMarketPath}/`)
     ) {
-      return parsedTarget.href;
+      return buildSanitizedUrlFromParts(parsedMarket.origin, safePathname, parsedTarget);
     }
   }
   return null;
@@ -189,6 +214,11 @@ export function normalizeRouterUrl(cdapConfig, rawPath) {
     return null;
   }
   if (URL_SCHEME_PREFIX_REGEX.test(rawPath)) {
+    return null;
+  }
+  const queryOrHashIdx = rawPath.search(/[?#]/);
+  const rawPathname = queryOrHashIdx === -1 ? rawPath : rawPath.slice(0, queryOrHashIdx);
+  if (!buildSanitizedPathname(rawPathname)) {
     return null;
   }
   const routerOrigin = getRouterOrigin(cdapConfig);
@@ -210,7 +240,11 @@ export function normalizeRouterUrl(cdapConfig, rawPath) {
   ) {
     return null;
   }
-  return parsedTarget.href;
+  const safePathname = buildSanitizedPathname(parsedTarget.pathname);
+  if (!safePathname) {
+    return null;
+  }
+  return buildSanitizedUrlFromParts(routerOrigin, safePathname, parsedTarget);
 }
 
 export function validateHttpMethod(method, origin = REQUEST_ORIGIN_ROUTER) {
