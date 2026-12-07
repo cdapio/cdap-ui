@@ -383,13 +383,16 @@ public class CommonSteps {
 
   @Then("Verify Studio TopPanel is visible")
   public void verifyStudioTopPanelVisible() {
-    By orphanedPipelineLocator = By.xpath("//*[@data-testid=\"pipeline-edit-status\"]");
+    By topPanelStatusLocator = By.xpath("//*[@data-testid=\"pipeline-edit-status\"]");
     SeleniumDriver.getWaitDriver()
-        .until(ExpectedConditions.visibilityOfElementLocated(orphanedPipelineLocator));
+        .until(ExpectedConditions.visibilityOfElementLocated(topPanelStatusLocator));
+  }
+
+  @Then("Verify Studio TopPanel shows status {string}")
+  public void verifyStudioTopPanelStatus(String status) {
+    By topPanelStatusLocator = By.xpath("//*[@data-testid=\"pipeline-edit-status\"]");
     SeleniumDriver.getWaitDriver()
-        .until(ExpectedConditions.textToBePresentInElementLocated(
-            orphanedPipelineLocator, "Orphaned draft"));
-    Assert.assertTrue(Helper.isElementExists(orphanedPipelineLocator));
+        .until(ExpectedConditions.textToBePresentInElementLocated(topPanelStatusLocator, status));
   }
 
   @Then("Delete Draft Pipeline {string}")

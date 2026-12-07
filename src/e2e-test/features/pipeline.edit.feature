@@ -86,6 +86,7 @@ Feature: Pipeline Edit
     Then Go to pipeline "test-orphan-pipeline-6-10-1" draft
     Then Click on FixAll Button
     Then Verify Studio TopPanel is visible
+    Then Verify Studio TopPanel shows status "Orphaned draft"
     When Open pipeline draft list page
     Then Delete Draft Pipeline "test-orphan-pipeline-6-10-1"
     
