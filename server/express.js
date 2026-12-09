@@ -21,9 +21,13 @@ import q from 'q';
 import crypto from 'crypto';
 import {
   constructUrl,
-  isVerifiedMarketHost,
   getMarketUrls,
   validateLogsPath,
+  normalizeMarketUrl,
+  normalizeRouterUrl,
+  validateHttpMethod,
+  createSafeRedirectValidator,
+  REQUEST_ORIGIN_ROUTER,
   REQUEST_ORIGIN_MARKET,
 } from 'server/url-helper';
 import url from 'url';
@@ -78,9 +82,20 @@ const removeBCookie = (req, res, cookieSettings) => {
 }
 
 export const stripAuthHeadersInProxyMode = (cdapConfig, res) => {
-  if (cdapConfig['security.authentication.mode'] === 'PROXY' && typeof res.headers === 'object') {
-    delete res.headers.Authorization;
-    delete res.headers[cdapConfig['security.authentication.proxy.user.identity.header']];
+  if (
+    cdapConfig['security.authentication.mode'] === 'PROXY' &&
+    res &&
+    res.headers &&
+    typeof res.headers === 'object'
+  ) {
+    const userIdHeader = cdapConfig['security.authentication.proxy.user.identity.header'];
+    const lowerUserIdHeader = typeof userIdHeader === 'string' ? userIdHeader.toLowerCase() : null;
+    Object.keys(res.headers).forEach((key) => {
+      const lowerKey = key.toLowerCase();
+      if (lowerKey === 'authorization' || (lowerUserIdHeader && lowerKey === lowerUserIdHeader)) {
+        delete res.headers[key];
+      }
+    });
   }
   return res;
 };
@@ -338,20 +353,41 @@ function makeApp(authAddress, cdapConfig, uiSettings) {
     ) {
       return res.status(500).send('Unable to validate session');
     }
-    if (!isVerifiedMarketHost(cdapConfig, sourceLink)) {
+    const validatedSourceLink = normalizeMarketUrl(cdapConfig, sourceLink);
+    if (!validatedSourceLink) {
       return res.status(403).send('Invalid source link');
     }
-    sourceLink = constructUrl(cdapConfig, sourceLink, REQUEST_ORIGIN_MARKET);
-    targetLink = constructUrl(cdapConfig, targetLink);
+    const validatedTargetLink = normalizeRouterUrl(cdapConfig, targetLink);
+    if (!validatedTargetLink) {
+      return res.status(403).send('Invalid target link');
+    }
+    const validatedSourceMethod = validateHttpMethod(sourceMethod, REQUEST_ORIGIN_MARKET);
+    if (!validatedSourceMethod) {
+      return res.status(400).send('Invalid source method');
+    }
+    const validatedTargetMethod = validateHttpMethod(targetMethod, REQUEST_ORIGIN_ROUTER);
+    if (!validatedTargetMethod) {
+      return res.status(400).send('Invalid target method');
+    }
     var forwardRequestObject = {
-      url: targetLink,
-      method: targetMethod,
+      url: validatedTargetLink,
+      method: validatedTargetMethod,
       headers: req.headers,
+      followRedirect: createSafeRedirectValidator(
+        cdapConfig,
+        REQUEST_ORIGIN_ROUTER,
+        validatedTargetLink
+      ),
     };
 
     request({
-      url: sourceLink,
-      method: sourceMethod,
+      url: validatedSourceLink,
+      method: validatedSourceMethod,
+      followRedirect: createSafeRedirectValidator(
+        cdapConfig,
+        REQUEST_ORIGIN_MARKET,
+        validatedSourceLink
+      ),
     })
       .on('error', function (e) {
         log.error('Error', e);
@@ -381,7 +417,8 @@ function makeApp(authAddress, cdapConfig, uiSettings) {
     log.debug('[REQUEST]: (method: ' + req.method + ', url: ' + sourceLink + ')');
 
     // early out if market place url is invalid. The server won't attempt to request the specified url.
-    if (!isVerifiedMarketHost(cdapConfig, sourceLink)) {
+    const validatedSourceLink = normalizeMarketUrl(cdapConfig, sourceLink);
+    if (!validatedSourceLink) {
       const errorMsg = 'invalid market request';
       log.error('[ERROR]: (url: ' + sourceLink + ') ' + errorMsg);
       return res.status(403).send(errorMsg);
@@ -390,13 +427,24 @@ function makeApp(authAddress, cdapConfig, uiSettings) {
     request(
       {
         method: 'GET',
-        url: sourceLink,
+        url: validatedSourceLink,
         agent: false,
+        followRedirect: createSafeRedirectValidator(
+          cdapConfig,
+          REQUEST_ORIGIN_MARKET,
+          validatedSourceLink
+        ),
       },
       function (err, marketResponse) {
+        if (res.headersSent) {
+          return;
+        }
         if (err) {
           log.error(
-            '[ERROR] Market request to url: ' + sourceLink + ' responded with error: ' + err
+            '[ERROR] Market request to url: ' +
+              validatedSourceLink +
+              ' responded with error: ' +
+              err
           );
           res.status((marketResponse && marketResponse.statusCode) || 502).send(err);
         } else {
@@ -404,8 +452,12 @@ function makeApp(authAddress, cdapConfig, uiSettings) {
         }
       }
     ).on('error', function (err) {
-      log.error('[ERROR] Market request had error: (url: ' + sourceLink + ') ' + err.message);
-      res.status(502).send('Error requesting market.');
+      log.error(
+        '[ERROR] Market request had error: (url: ' + validatedSourceLink + ') ' + err.message
+      );
+      if (!res.headersSent) {
+        res.status(502).send('Error requesting market.');
+      }
     });
   });
 

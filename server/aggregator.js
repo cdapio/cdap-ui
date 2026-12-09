@@ -17,11 +17,252 @@
 
 import request from 'request';
 import fs from 'fs';
+import path from 'path';
 import log4js from 'log4js';
-import { REQUEST_ORIGIN_ROUTER, REQUEST_ORIGIN_MARKET, constructUrl, deconstructUrl, isVerifiedMarketHost} from 'server/url-helper';
+import isPlainObject from 'lodash/isPlainObject';
+import {
+  REQUEST_ORIGIN_ROUTER,
+  REQUEST_ORIGIN_MARKET,
+  deconstructUrl,
+  normalizeMarketUrl,
+  normalizeRouterUrl,
+  validateHttpMethod,
+  createSafeRedirectValidator,
+} from 'server/url-helper';
 import * as sessionToken from 'server/token';
 import { stripAuthHeadersInProxyMode } from 'server/express';
 const log = log4js.getLogger('default');
+
+const ALLOWED_REQUEST_HEADERS = new Set([
+  'accept',
+  'accept-encoding',
+  'accept-language',
+  'cache-control',
+  'content-type',
+  'if-modified-since',
+  'if-none-match',
+  'x-requested-with',
+]);
+
+const FORBIDDEN_REQUEST_OPTIONS = [
+  'uri',
+  'baseUrl',
+  'proxy',
+  'har',
+  'socketPath',
+  'host',
+  'hostname',
+  'port',
+  'protocol',
+  'tunnel',
+  'localAddress',
+  'agent',
+  'agentClass',
+  'agentOptions',
+  'pool',
+  'forever',
+  'auth',
+  'oauth',
+  'aws',
+  'hawk',
+  'jar',
+  'ca',
+  'cert',
+  'key',
+  'pfx',
+  'passphrase',
+  'rejectUnauthorized',
+  'strictSSL',
+  'followRedirect',
+  'followAllRedirects',
+  'followOriginalHttpMethod',
+  'maxRedirects',
+  'qsStringifyOptions',
+  'qsParseOptions',
+  'useQuerystring',
+];
+
+const SAFE_TEMPLATE_ID_REGEX = /^[A-Za-z0-9._-]+$/;
+
+function hasHeaderCrlf(value) {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code === 0x0d || code === 0x0a || code === 0x00) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isSafeTemplateSegment(value) {
+  return (
+    typeof value === 'string' &&
+    SAFE_TEMPLATE_ID_REGEX.test(value) &&
+    value !== '.' &&
+    value !== '..'
+  );
+}
+
+/**
+ * Validates an incoming WebSocket resource descriptor and constructs a fresh,
+ * strictly allowlisted options object for the outbound HTTP client.
+ *
+ * Never passes the raw client resource object directly to `request`, preventing
+ * client-controlled option injection (such as `uri`, `proxy`, `baseUrl`, `har`,
+ * or arbitrary `requestOrigin` / header spoofing).
+ */
+export function buildOutboundRequestOptions(cdapConfig, connection, resource) {
+  if (!isPlainObject(resource)) {
+    return { error: new Error('invalid request resource'), statusCode: 400 };
+  }
+
+  for (let i = 0; i < FORBIDDEN_REQUEST_OPTIONS.length; i++) {
+    const forbiddenKey = FORBIDDEN_REQUEST_OPTIONS[i];
+    if (
+      Object.prototype.hasOwnProperty.call(resource, forbiddenKey) &&
+      resource[forbiddenKey] !== undefined
+    ) {
+      return { error: new Error('invalid request option'), statusCode: 403 };
+    }
+  }
+
+  let requestOrigin;
+  if (
+    resource.requestOrigin === undefined ||
+    resource.requestOrigin === null ||
+    resource.requestOrigin === ''
+  ) {
+    requestOrigin = REQUEST_ORIGIN_ROUTER;
+  } else if (
+    resource.requestOrigin === REQUEST_ORIGIN_ROUTER ||
+    resource.requestOrigin === REQUEST_ORIGIN_MARKET
+  ) {
+    requestOrigin = resource.requestOrigin;
+  } else {
+    return { error: new Error('invalid request origin'), statusCode: 403 };
+  }
+
+  const validatedUrl =
+    requestOrigin === REQUEST_ORIGIN_MARKET
+      ? normalizeMarketUrl(cdapConfig, resource.url)
+      : normalizeRouterUrl(cdapConfig, resource.url);
+
+  if (!validatedUrl) {
+    const errorMsg =
+      requestOrigin === REQUEST_ORIGIN_MARKET ? 'invalid market request' : 'invalid router request';
+    return { error: new Error(errorMsg), statusCode: 403 };
+  }
+
+  const rawMethod = resource.method === undefined ? 'GET' : resource.method;
+  const method = validateHttpMethod(rawMethod, requestOrigin);
+  if (!method) {
+    return { error: new Error('invalid request method'), statusCode: 400 };
+  }
+
+  const requestOptions = {
+    url: validatedUrl,
+    method: method,
+    headers: {},
+    followRedirect: createSafeRedirectValidator(cdapConfig, requestOrigin, validatedUrl),
+  };
+
+  if (resource.json !== undefined) {
+    if (typeof resource.json !== 'boolean') {
+      return { error: new Error('invalid json option'), statusCode: 400 };
+    }
+    requestOptions.json = resource.json;
+  }
+
+  if (resource.body !== undefined) {
+    if (requestOptions.json === true || typeof resource.body === 'string') {
+      requestOptions.body = resource.body;
+    } else {
+      return { error: new Error('invalid request body'), statusCode: 400 };
+    }
+  }
+
+  if (resource.qs !== undefined) {
+    if (!isPlainObject(resource.qs)) {
+      return { error: new Error('invalid query parameters'), statusCode: 400 };
+    }
+    const sanitizedQs = {};
+    const qsKeys = Object.keys(resource.qs);
+    for (let i = 0; i < qsKeys.length; i++) {
+      const qsKey = qsKeys[i];
+      if (qsKey === '__proto__' || qsKey === 'constructor' || qsKey === 'prototype') {
+        continue;
+      }
+      const qsVal = resource.qs[qsKey];
+      if (typeof qsVal === 'string' || typeof qsVal === 'number' || typeof qsVal === 'boolean') {
+        sanitizedQs[qsKey] = qsVal;
+      } else if (
+        Array.isArray(qsVal) &&
+        qsVal.every(
+          (item) =>
+            typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean'
+        )
+      ) {
+        sanitizedQs[qsKey] = qsVal.slice();
+      } else if (qsVal !== undefined) {
+        return { error: new Error('invalid query parameter value'), statusCode: 400 };
+      }
+    }
+    requestOptions.qs = sanitizedQs;
+  }
+
+  const userIdHeader = cdapConfig['security.authentication.proxy.user.identity.header'];
+  const lowerUserIdHeader = typeof userIdHeader === 'string' ? userIdHeader.toLowerCase() : null;
+  const headers = {};
+
+  if (resource.headers !== undefined && resource.headers !== null) {
+    if (!isPlainObject(resource.headers)) {
+      return { error: new Error('invalid request headers'), statusCode: 400 };
+    }
+    const headerKeys = Object.keys(resource.headers);
+    for (let i = 0; i < headerKeys.length; i++) {
+      const rawKey = headerKeys[i];
+      const lowerKey = rawKey.toLowerCase();
+      if (!ALLOWED_REQUEST_HEADERS.has(lowerKey)) {
+        continue;
+      }
+      if (lowerUserIdHeader && lowerKey === lowerUserIdHeader) {
+        continue;
+      }
+      const rawVal = resource.headers[rawKey];
+      if (typeof rawVal !== 'string' && typeof rawVal !== 'number') {
+        continue;
+      }
+      const strVal = String(rawVal);
+      if (hasHeaderCrlf(strVal)) {
+        return { error: new Error('invalid request header value'), statusCode: 400 };
+      }
+      headers[lowerKey] = strVal;
+    }
+  }
+
+  if (requestOrigin === REQUEST_ORIGIN_ROUTER) {
+    if (connection && connection.authToken) {
+      headers.Authorization = connection.authToken;
+    }
+    if (userIdHeader && connection && connection.userid) {
+      headers[userIdHeader] = connection.userid;
+    }
+  }
+
+  requestOptions.headers = headers;
+
+  const responseResource = {
+    id: resource.id,
+    method: method,
+    url: validatedUrl,
+    requestOrigin: requestOrigin,
+    suppressErrors: Boolean(resource.suppressErrors),
+    startTs: Date.now(),
+  };
+
+  return { requestOptions, responseResource };
+}
+
 /**
  * Aggregator
  * receives resourceObj, aggregate them,
@@ -29,13 +270,14 @@ const log = log4js.getLogger('default');
  *
  * @param {Object} SockJS connection
  */
-function Aggregator(conn, cdapConfig) {
+function Aggregator(conn, cdapConfig, requestClient = request) {
   // make 'new' optional
   if (!(this instanceof Aggregator)) {
-    return new Aggregator(conn);
+    return new Aggregator(conn, cdapConfig, requestClient);
   }
   this.cdapConfig = cdapConfig;
   this.connection = conn;
+  this.requestClient = requestClient;
 
   this.initializeEventListeners();
   this.isSessionValid = false;
@@ -70,6 +312,12 @@ Aggregator.prototype.validateSession = function(message) {
      * Closes the connection if the session is not valid.
      */
     messageJSON = JSON.parse(message);
+    if (!isPlainObject(messageJSON)) {
+      log.error('Found invalid websocket message payload. Closing websocket connection');
+      this.connection.end();
+      onSocketClose.call(this);
+      return false;
+    }
     let authToken = '';
     if (
       messageJSON.resource &&
@@ -97,23 +345,43 @@ Aggregator.prototype.validateSession = function(message) {
  * here.
  */
 Aggregator.prototype.pushConfiguration = function(resource) {
-  var templateid = resource.templateid;
-  var pluginid = resource.pluginid;
+  var templateid = resource && resource.templateid;
+  var pluginid = resource && resource.pluginid;
+  var safeResource = {
+    id: resource && resource.id,
+    templateid: templateid,
+    pluginid: pluginid,
+    suppressErrors: Boolean(resource && resource.suppressErrors),
+  };
+  if (!isSafeTemplateSegment(templateid) || !isSafeTemplateSegment(pluginid)) {
+    this.connection.write(
+      JSON.stringify({
+        resource: this.stripAuthHeaderInProxyMode(this.cdapConfig, safeResource),
+        statusCode: 400,
+        response: 'INVALID_TEMPLATE_CONFIG_REQUEST',
+      })
+    );
+    return;
+  }
+
   var configString;
   var config = {};
   var statusCode = 404;
   var filePaths = [];
   var isConfigSemanticsValid;
-  // Some times there might a plugin that is common across multiple templates
-  // in which case, this is stored within the common directory. So, if the
-  // template specific plugin check fails, then attempt to get it from common.
-  filePaths.push(
-    __dirname + '/../templates/' + templateid + '/' + pluginid + '.json',
-    __dirname + '/../templates/common/' + pluginid + '.json'
-  );
+  var templatesRoot = path.resolve(__dirname, '..', 'templates');
+  var candidatePaths = [
+    path.resolve(templatesRoot, templateid, pluginid + '.json'),
+    path.resolve(templatesRoot, 'common', pluginid + '.json'),
+  ];
+  for (var idx = 0; idx < candidatePaths.length; idx++) {
+    if (candidatePaths[idx].startsWith(templatesRoot + path.sep)) {
+      filePaths.push(candidatePaths[idx]);
+    }
+  }
   var i,
     paths = filePaths.length;
-  var fileFound = true;
+  var fileFound = false;
 
   // Check if the configuration is present within the plugin for a template
   for (i = 0; i < paths; i++) {
@@ -151,7 +419,7 @@ Aggregator.prototype.pushConfiguration = function(resource) {
 
   this.connection.write(
     JSON.stringify({
-      resource: this.stripAuthHeaderInProxyMode(this.cdapConfig, resource),
+      resource: this.stripAuthHeaderInProxyMode(this.cdapConfig, safeResource),
       statusCode: statusCode,
       response: config,
     })
@@ -294,20 +562,13 @@ function emitResponse(resource, error, response, body) {
 function onSocketData(message) {
   try {
     message = JSON.parse(message);
-    var r = message.resource;
-    // early out if market place url is invalid. The server won't attempt to request the specified url.
-    if (r.requestOrigin === REQUEST_ORIGIN_MARKET && !isVerifiedMarketHost(this.cdapConfig, r.url)) {
-        log.debug('[REQUEST]: (method: ' + r.method + ', id: ' + r.id + ', url: ' + r.url + ')');
-        const invalidMarketRequestError = new Error('invalid market request');
-        emitResponse.call(this, r, invalidMarketRequestError, {statusCode: 403, body: invalidMarketRequestError.message});
-        log.error('[ERROR]: (url: ' + r.url + ') ' + invalidMarketRequestError.message);
-        return;
+    if (!isPlainObject(message)) {
+      return;
     }
-    r.url = constructUrl(
-      this.cdapConfig,
-      r.url,
-      r.requestOrigin || REQUEST_ORIGIN_ROUTER
-    );
+    var r = message.resource;
+    if (!isPlainObject(r)) {
+      return;
+    }
     switch (message.action) {
       case 'template-config':
         log.debug(
@@ -322,21 +583,53 @@ function onSocketData(message) {
         );
         this.pushConfiguration(r);
         break;
-      case 'request':
-        r.startTs = Date.now();
-        if (!r.requestOrigin || r.requestOrigin === REQUEST_ORIGIN_ROUTER) {
-          if (!r.headers) {
-            r.headers = {};
-          }
-          r.headers.Authorization = this.connection.authToken;
-          r.headers.authorization = this.connection.authToken;
-          r.headers[this.cdapConfig['security.authentication.proxy.user.identity.header']] = this.connection.userid;
+      case 'request': {
+        const built = buildOutboundRequestOptions(this.cdapConfig, this.connection, r);
+        if (built.error) {
+          const errorResource = {
+            id: r.id,
+            method: r.method,
+            url: typeof r.url === 'string' ? r.url : '',
+            requestOrigin: r.requestOrigin,
+            suppressErrors: Boolean(r.suppressErrors),
+          };
+          log.debug(
+            '[REQUEST]: (method: ' +
+              errorResource.method +
+              ', id: ' +
+              errorResource.id +
+              ', url: ' +
+              errorResource.url +
+              ')'
+          );
+          emitResponse.call(this, errorResource, built.error, {
+            statusCode: built.statusCode,
+            body: built.error.message,
+          });
+          log.error('[ERROR]: (url: ' + errorResource.url + ') ' + built.error.message);
+          return;
         }
-        log.debug('[REQUEST]: (method: ' + r.method + ', id: ' + r.id + ', url: ' + r.url + ')');
-        request(r, emitResponse.bind(this, r)).on('error', function(err) {
-          log.error('[ERROR]: (url: ' + r.url + ') ' + err.message);
-        });
+        const { requestOptions, responseResource } = built;
+        log.debug(
+          '[REQUEST]: (method: ' +
+            requestOptions.method +
+            ', id: ' +
+            responseResource.id +
+            ', url: ' +
+            requestOptions.url +
+            ')'
+        );
+        const reqStream = this.requestClient(
+          requestOptions,
+          emitResponse.bind(this, responseResource)
+        );
+        if (reqStream && typeof reqStream.on === 'function') {
+          reqStream.on('error', function(err) {
+            log.error('[ERROR]: (url: ' + requestOptions.url + ') ' + err.message);
+          });
+        }
         break;
+      }
     }
   } catch (e) {
     log.warn(e);
