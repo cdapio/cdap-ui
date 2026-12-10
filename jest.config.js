@@ -30,7 +30,7 @@ module.exports = {
     },
   },
   moduleDirectories: ['node_modules', 'jest', __dirname],
-  moduleFileExtensions: [ 'js', 'jsx', 'ts', 'tsx',  'yaml' ],
+  moduleFileExtensions: ['js', 'mjs', 'jsx', 'ts', 'tsx', 'yaml'],
   moduleNameMapper: {
     '\\.(jpg|jpeg|png|gif|eot|otf|webp|svg|ttf|woff|woff2|mp4|webm|wav|mp3|m4a|aac|oga)$':
       '<rootDir>/__mocks__/fileMock.js',
@@ -53,7 +53,7 @@ module.exports = {
   testEnvironment: 'jsdom',
   transform: {
     '.+\\.(css|styl|less|sass|scss)$': 'jest-css-modules-transform',
-    '\\.[jt]sx?$': 'babel-jest',
+    '\\.m?[jt]sx?$': 'babel-jest',
     '\\.yaml$': 'yaml-jest',
   },
   transformIgnorePatterns: ['<rootDir>/node_modules/?!(@material)/'],
