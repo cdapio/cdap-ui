@@ -35,6 +35,7 @@ import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.UnhandledAlertException;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.WindowType;
+import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.Select;
 
 import java.io.IOException;
@@ -373,17 +374,25 @@ public class CommonSteps {
   @Then("Click on FixAll Button")
   public void clickOnFixAllButton() {
     String fixAllBtnXpath = "//*[@data-testid=\"fix-all-btn\"]";
-    WaitHelper.waitForElementToBePresent(
-        By.xpath(fixAllBtnXpath));
+    By fixAllBtn = By.xpath(fixAllBtnXpath);
+    WaitHelper.waitForElementToBePresent(fixAllBtn);
     ElementHelper.clickOnElement(Helper.locateElementByXPath(fixAllBtnXpath));
+    SeleniumDriver.getWaitDriver()
+        .until(ExpectedConditions.invisibilityOfElementLocated(fixAllBtn));
   }
 
   @Then("Verify Studio TopPanel is visible")
   public void verifyStudioTopPanelVisible() {
-    String orphanedPipelineXpath = "//*[@data-testid=\"pipeline-edit-status\"]";
-    WaitHelper.waitForElementToBePresent(
-        By.xpath(orphanedPipelineXpath));
-    Assert.assertTrue(Helper.isElementExists(By.xpath(orphanedPipelineXpath)));
+    By topPanelStatusLocator = By.xpath("//*[@data-testid=\"pipeline-edit-status\"]");
+    SeleniumDriver.getWaitDriver()
+        .until(ExpectedConditions.visibilityOfElementLocated(topPanelStatusLocator));
+  }
+
+  @Then("Verify Studio TopPanel shows status {string}")
+  public void verifyStudioTopPanelStatus(String status) {
+    By topPanelStatusLocator = By.xpath("//*[@data-testid=\"pipeline-edit-status\"]");
+    SeleniumDriver.getWaitDriver()
+        .until(ExpectedConditions.textToBePresentInElementLocated(topPanelStatusLocator, status));
   }
 
   @Then("Delete Draft Pipeline {string}")
