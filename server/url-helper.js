@@ -42,7 +42,18 @@ function hasDisallowedUrlChars(value) {
   return false;
 }
 
-function buildSanitizedPathname(pathname) {
+function hasInvalidDecodedSlashSubSegments(decoded) {
+  const subSegments = decoded.split('/');
+  for (let i = 0; i < subSegments.length; i++) {
+    const subSegment = subSegments[i];
+    if (!subSegment || subSegment === '.' || subSegment === '..') {
+      return true;
+    }
+  }
+  return false;
+}
+
+function buildSanitizedPathname(pathname, allowEncodedSlash = false) {
   const segments = pathname.split('/');
   const sanitizedSegments = [];
   for (let i = 0; i < segments.length; i++) {
@@ -60,11 +71,15 @@ function buildSanitizedPathname(pathname) {
     if (
       decoded === '.' ||
       decoded === '..' ||
-      decoded.indexOf('/') !== -1 ||
       decoded.indexOf('\\') !== -1 ||
       hasDisallowedUrlChars(decoded)
     ) {
       return null;
+    }
+    if (decoded.indexOf('/') !== -1) {
+      if (!allowEncodedSlash || hasInvalidDecodedSlashSubSegments(decoded)) {
+        return null;
+      }
     }
     sanitizedSegments.push(encodeURIComponent(decoded).replace(/%3A/gi, ':'));
   }
@@ -218,7 +233,7 @@ export function normalizeRouterUrl(cdapConfig, rawPath) {
   }
   const queryOrHashIdx = rawPath.search(/[?#]/);
   const rawPathname = queryOrHashIdx === -1 ? rawPath : rawPath.slice(0, queryOrHashIdx);
-  if (!buildSanitizedPathname(rawPathname)) {
+  if (!buildSanitizedPathname(rawPathname, true)) {
     return null;
   }
   const routerOrigin = getRouterOrigin(cdapConfig);
@@ -240,7 +255,7 @@ export function normalizeRouterUrl(cdapConfig, rawPath) {
   ) {
     return null;
   }
-  const safePathname = buildSanitizedPathname(parsedTarget.pathname);
+  const safePathname = buildSanitizedPathname(parsedTarget.pathname, true);
   if (!safePathname) {
     return null;
   }
