@@ -81,6 +81,7 @@ describe('server/url-helper', () => {
         'https://storage.googleapis.com/cdap-market-v2/../../other-bucket/secret.json',
         'https://storage.googleapis.com/cdap-market-v2/%2e%2e/%2e%2e/other-bucket/secret.json',
         'https://storage.googleapis.com/cdap-market-v2/..%2fother-bucket/secret.json',
+        'https://storage.googleapis.com/cdap-market-v2/foo%2Fbar/spec.json',
         'https://hub.cdap.io\\@169.254.169.254/dev/v2/packages.json',
         'https://hub.cdap.io/dev/v2/packages.json\r\nX-Injected: true',
         'http://169.254.169.254/computeMetadata/v1/',
@@ -116,6 +117,19 @@ describe('server/url-helper', () => {
       expect(
         normalizeRouterUrl(baseConfig, '/v3/namespaces/default/profiles/system:dataproc')
       ).toBe('http://cdap-router.internal:11015/v3/namespaces/default/profiles/system:dataproc');
+      expect(
+        normalizeRouterUrl(baseConfig, '/v3/namespaces/default/connections/conn%2Fname')
+      ).toBe('http://cdap-router.internal:11015/v3/namespaces/default/connections/conn%2Fname');
+      expect(
+        normalizeRouterUrl(baseConfig, '/v3/namespaces/default/connections/a..b%2Fc.d?limit=10')
+      ).toBe(
+        'http://cdap-router.internal:11015/v3/namespaces/default/connections/a..b%2Fc.d?limit=10'
+      );
+      expect(
+        normalizeRouterUrl(baseConfig, '/v3/namespaces/default/apps/myApp/states/a%2Fb%2Bc%3D')
+      ).toBe(
+        'http://cdap-router.internal:11015/v3/namespaces/default/apps/myApp/states/a%2Fb%2Bc%3D'
+      );
     });
 
     it('uses HTTPS and ssl port when ssl.external.enabled is true', () => {
@@ -135,6 +149,18 @@ describe('server/url-helper', () => {
         '/v3/namespaces/default/../../system/apps',
         '/v3/namespaces/default/%2e%2e/system/apps',
         '/v3/namespaces/default/..%2fsystem/apps',
+        '/v3/namespaces/default/foo%2F..%2Fvictim',
+        '/v3/namespaces/default/foo%2F%2e%2e%2Fvictim',
+        '/v3/namespaces/default/foo%2F.',
+        '/v3/namespaces/default/.%2Ffoo',
+        '/%2Fv3/version',
+        '%2Fv3/version',
+        '/v3/namespaces/default/connections/%2Fconn',
+        '/v3/namespaces/default/connections/conn%2F',
+        '/v3/namespaces/default/connections/conn%2F%2Fname',
+        'http%3A%2F%2F169.254.169.254/computeMetadata/v1/',
+        '/v3/namespaces/default/connections/conn%2F%5Cname',
+        '/v3/namespaces/default/connections/conn%2F%00name',
         '/v3/version\\evil',
         '/v3/version\r\nX-Test: 1',
         '',
